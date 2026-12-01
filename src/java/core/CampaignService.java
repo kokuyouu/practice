@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -23,6 +24,29 @@ public final class CampaignService {
         this.briefValidator = briefValidator;
         this.readinessChecker = readinessChecker;
         this.overdueFinder = overdueFinder;
+    }
+
+    public static CampaignService standard(CampaignData data) {
+        var validator = new BriefValidator(List.of(
+                new RequiredTextRule(Order::goal, "цель кампании"),
+                new RequiredTextRule(Order::audience, "целевая аудитория"),
+                new RequiredTextRule(Order::format, "формат кампании"),
+                new RequiredTextRule(Order::contact, "контакт клиента"),
+                new PositiveBudgetRule(),
+                new DeadlineRule()));
+        return new CampaignService(data, validator, new StageReadinessChecker(), new OverdueTaskFinder());
+    }
+
+    public void requireSubmittable(String stageId) {
+        Stage stage = data.stage(stageId);
+        if (stage.status().equals("review")) {
+            throw new IllegalArgumentException("этап уже передан на согласование");
+        }
+        var reasons = new ArrayList<>(checkBrief(stage.orderId()).errors());
+        reasons.addAll(checkStageReadiness(stageId).blockers());
+        if (!reasons.isEmpty()) {
+            throw new IllegalArgumentException(String.join(" ", reasons));
+        }
     }
 
     public BriefResult checkBrief(String orderId) {

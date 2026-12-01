@@ -2,6 +2,48 @@
 
 ООП-реализация КТ3, Java 17. Проверено на OpenJDK 17.0.18 и 23.0.2. Сборка через `javac`, запуск через `java` — средства JDK. Для JSON используется Gson 2.13.2, для тестов — JUnit 5.11.4.
 
+## КТ4. PostgreSQL и передача этапа на согласование
+
+Стенд: PostgreSQL 15.18, pgJDBC 42.7.3, OpenJDK и javac 17.0.18, Gson 2.13.2, JUnit 5.11.4. Нужны работающий сервер PostgreSQL, клиент psql и роль с правом создать учебную базу. Команды ниже выполняются в одной оболочке macOS/Linux из корня проекта. Начните с нового имени базы. Подставьте свою роль вместо `agency`.
+
+```sh
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=agency PGDATABASE=agency_kt4
+# При парольной аутентификации введите пароль локально (bash или zsh).
+printf 'Пароль PostgreSQL: '
+stty -echo
+IFS= read -r PGPASSWORD
+stty echo
+printf '\n'
+export PGPASSWORD
+createdb "$PGDATABASE"
+psql -X -v ON_ERROR_STOP=1 -f db/schema.sql
+psql -X -v ON_ERROR_STOP=1 -f db/seed.sql
+psql -X -v ON_ERROR_STOP=1 -f db/queries.sql
+export AGENCY_DB_URL="jdbc:postgresql://${PGHOST}:${PGPORT}/${PGDATABASE}"
+
+cd src/java
+mkdir -p lib out
+curl -fL https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar -o lib/gson-2.13.2.jar
+curl -fL https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.3/postgresql-42.7.3.jar -o lib/postgresql-42.7.3.jar
+javac --release 17 -encoding UTF-8 -cp 'lib/*' -d out Main.java core/*.java main/*.java
+java -cp 'out:lib/*:data' Main --db demo --order O1 --as-of 2026-10-31
+```
+
+`--db` читает заказы из PostgreSQL. Без него доступны прежние команды КТ3 с JSON. Один SQL-запрос читает согласованный снимок одиннадцати таблиц. Оба режима применяют одни и те же правила из `core`. Примеры после сборки:
+
+```sh
+java -cp 'out:lib/*:data' Main --db brief --order O2
+java -cp 'out:lib/*:data' Main --db readiness --stage S2
+java -cp 'out:lib/*:data' Main --db overdue --as-of 2026-10-31
+java -cp 'out:lib/*:data' Main --db --json summary --order O1 --as-of 2026-10-31
+java -cp 'out:lib/*:data' Main --db submit --stage S1
+psql -XAt -c "SELECT status FROM stages WHERE id='S1'"
+```
+
+Последние две команды возвращают «Этап S1 передан на согласование (review).» и `review`. Запустите `summary` ещё раз в новой JVM: в массиве `stages` у S1 сохранится `review`. Повторная передача завершится с кодом 2. При попытке передать S2 программа перечислит T3, V3, CM2, а в базе останется `in_progress`. Код 0 у команды чтения означает, что проверка выполнена, даже если в её результате есть препятствия.
+
+Перед повторным прогоном демонстрации восстановите S1 **только в учебной базе**: `psql -X -c "UPDATE stages SET status='in_progress' WHERE id='S1'"`. После произвольных ручных изменений удобнее повторить создание схемы и загрузку данных в новой пустой базе. В IntelliJ добавьте драйвер из `lib` в зависимости модуля и задайте переменные соединения в локальной конфигурации запуска. Проверки JUnit и команды их запуска приведены ниже.
+
 ## Структура
 
 ```text

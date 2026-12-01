@@ -50,6 +50,12 @@ public final class JsonDataSource implements CampaignDataSource {
             throw new IllegalArgumentException("корень JSON должен быть объектом");
         }
         JsonObject root = parsed.getAsJsonObject();
+        CampaignData data = decode(root);
+        original = root;
+        return data;
+    }
+
+    public static CampaignData decode(JsonObject root) {
         validate(root);
         CampaignData data =
                 new CampaignData(
@@ -61,7 +67,7 @@ public final class JsonDataSource implements CampaignDataSource {
                                                 text(row, "id"),
                                                 text(row, "name"),
                                                 text(row, "contact"))),
-                        rows(root, "orders", this::order),
+                        rows(root, "orders", JsonDataSource::order),
                         rows(
                                 root,
                                 "employees",
@@ -87,7 +93,7 @@ public final class JsonDataSource implements CampaignDataSource {
                                                 text(row, "order_id"),
                                                 text(row, "name"),
                                                 text(row, "status"))),
-                        rows(root, "tasks", this::task),
+                        rows(root, "tasks", JsonDataSource::task),
                         rows(
                                 root,
                                 "materials",
@@ -131,7 +137,6 @@ public final class JsonDataSource implements CampaignDataSource {
                                                 text(row, "text"),
                                                 text(row, "status"))));
         data.validateContext();
-        original = root.deepCopy();
         return data;
     }
 
@@ -185,7 +190,7 @@ public final class JsonDataSource implements CampaignDataSource {
         };
     }
 
-    private Order order(JsonObject row) {
+    private static Order order(JsonObject row) {
         return new Order(
                 text(row, "id"),
                 text(row, "client_id"),
@@ -199,7 +204,7 @@ public final class JsonDataSource implements CampaignDataSource {
                 text(row, "status"));
     }
 
-    private Task task(JsonObject row) {
+    private static Task task(JsonObject row) {
         String commentId = text(row, "comment_id");
         if (commentId != null) {
             return new ReworkTask(
@@ -222,7 +227,7 @@ public final class JsonDataSource implements CampaignDataSource {
                 row.get("required").getAsBoolean());
     }
 
-    private Number amount(JsonElement value) {
+    private static Number amount(JsonElement value) {
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
             return null;
         }
@@ -245,7 +250,7 @@ public final class JsonDataSource implements CampaignDataSource {
         return result;
     }
 
-    private void validate(JsonObject root) {
+    private static void validate(JsonObject root) {
         List<String> tables =
                 List.of(
                         "clients",
@@ -403,7 +408,7 @@ public final class JsonDataSource implements CampaignDataSource {
         }
     }
 
-    private void requireUniquePairs(JsonArray rows, String first, String second, String table) {
+    private static void requireUniquePairs(JsonArray rows, String first, String second, String table) {
         Set<List<String>> pairs = new HashSet<>();
         for (JsonElement element : rows) {
             JsonObject row = element.getAsJsonObject();

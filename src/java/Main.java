@@ -1,24 +1,20 @@
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-
+import core.CampaignData;
 import core.CampaignService;
-import core.CampaignDataSource;
-import core.ResultPresenter;
-import core.Order;
 import core.OperationResult;
-import core.DeadlineRule;
-import core.PositiveBudgetRule;
-import core.RequiredTextRule;
-import core.BriefValidator;
-import core.OverdueTaskFinder;
-import core.StageReadinessChecker;
-import main.JsonDataSource;
+import core.ResultPresenter;
 import main.CommandLine;
+import main.JsonDataSource;
 import main.JsonResultPresenter;
+import main.PostgresStore;
 import main.TextResultPresenter;
 
 import java.io.IOException;
 import java.io.PrintStream;
-import java.util.List;
+import java.sql.SQLException;
+import java.util.Map;
 
 public final class Main {
     public static void main(String[] arguments) {
@@ -35,23 +31,25 @@ public final class Main {
                 output.println(CommandLine.usage());
                 return 0;
             }
-            var jsonSource = new JsonDataSource(options.data());
-            CampaignDataSource source = jsonSource;
-            var validator =
-                    new BriefValidator(
-                            List.of(
-                                    new RequiredTextRule(Order::goal, "цель кампании"),
-                                    new RequiredTextRule(Order::audience, "целевая аудитория"),
-                                    new RequiredTextRule(Order::format, "формат кампании"),
-                                    new RequiredTextRule(Order::contact, "контакт клиента"),
-                                    new PositiveBudgetRule(),
-                                    new DeadlineRule()));
-            var service =
-                    new CampaignService(
-                            source.load(),
-                            validator,
-                            new StageReadinessChecker(),
-                            new OverdueTaskFinder());
+            var database = new PostgresStore();
+            if (options.command().equals("submit")) {
+                database.submit(options.stage());
+                output.println(options.json()
+                        ? new Gson().toJson(Map.of("stage_id", options.stage(), "status", "review"))
+                        : "Этап " + options.stage() + " передан на согласование (review).");
+                return 0;
+            }
+            JsonObject rows;
+            CampaignData data;
+            if (options.database()) {
+                rows = database.read();
+                data = JsonDataSource.decode(rows);
+            } else {
+                var source = new JsonDataSource(options.data());
+                data = source.load();
+                rows = options.json() ? source.originalData() : null;
+            }
+            var service = CampaignService.standard(data);
             OperationResult result =
                     switch (options.command()) {
                         case "brief" -> service.checkBrief(options.order());
@@ -64,10 +62,16 @@ public final class Main {
                     };
             ResultPresenter presenter =
                     options.json()
-                            ? new JsonResultPresenter(jsonSource.originalData())
+                            ? new JsonResultPresenter(rows)
                             : new TextResultPresenter();
             output.println(presenter.present(result));
             return 0;
+        } catch (SQLException error) {
+            String message = "40001".equals(error.getSQLState())
+                    ? "данные изменились параллельно, повторите проверку"
+                    : "проверьте соединение и схему PostgreSQL";
+            errors.println("Ошибка БД (" + error.getSQLState() + "): " + message);
+            return 2;
         } catch (IOException | IllegalArgumentException | JsonParseException error) {
             errors.println("Ошибка: " + error.getMessage());
             return 2;

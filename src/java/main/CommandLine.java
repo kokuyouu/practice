@@ -17,6 +17,7 @@ public final class CommandLine {
         String asOf = LocalDate.now().toString();
         Path data = null;
         boolean json = false;
+        boolean database = false;
         boolean help = false;
         boolean commandSeen = false;
         Set<String> suppliedOptions = new LinkedHashSet<>();
@@ -24,6 +25,8 @@ public final class CommandLine {
             String argument = arguments[i];
             if (argument.equals("--json")) {
                 json = true;
+            } else if (argument.equals("--db")) {
+                database = true;
             } else if (argument.equals("--help") || argument.equals("-h")) {
                 help = true;
             } else if (Set.of("--data", "--order", "--stage", "--as-of").contains(argument)) {
@@ -41,7 +44,7 @@ public final class CommandLine {
                             throw new IllegalArgumentException("неизвестный параметр " + argument);
                 }
             } else if (!commandSeen
-                    && Set.of("brief", "readiness", "overdue", "summary", "demo")
+                    && Set.of("brief", "readiness", "overdue", "summary", "demo", "submit")
                             .contains(argument)) {
                 command = argument;
                 commandSeen = true;
@@ -51,24 +54,30 @@ public final class CommandLine {
         }
         if (!help) {
             validateOptions(command, suppliedOptions);
+            if (database && data != null) {
+                throw new IllegalArgumentException("выберите один источник: --db или --data");
+            }
+            if (command.equals("submit") && !database) {
+                throw new IllegalArgumentException("команда submit требует --db");
+            }
             if ((command.equals("brief") || command.equals("summary")) && order == null) {
                 throw new IllegalArgumentException("укажите --order");
             }
-            if (command.equals("readiness") && stage == null) {
+            if ((command.equals("readiness") || command.equals("submit")) && stage == null) {
                 throw new IllegalArgumentException("укажите --stage");
             }
         }
         if (command.equals("demo") && order == null) {
             order = "O1";
         }
-        return new Options(command, order, stage, asOf, data, json, help);
+        return new Options(command, order, stage, asOf, data, database, json, help);
     }
 
     private static void validateOptions(String command, Set<String> suppliedOptions) {
         Set<String> allowed =
                 switch (command) {
                     case "brief" -> Set.of("--order");
-                    case "readiness" -> Set.of("--stage");
+                    case "readiness", "submit" -> Set.of("--stage");
                     case "overdue", "summary", "demo" -> Set.of("--order", "--as-of");
                     default ->
                             throw new IllegalArgumentException("неизвестная команда " + command);
@@ -84,13 +93,14 @@ public final class CommandLine {
     public static String usage() {
         return """
                Учёт заказов агентства иммерсивного маркетинга
-               java -cp "out:lib/gson-2.13.2.jar:data" Main [--data FILE] [--json] COMMAND
+               java -cp "out:lib/*:data" Main [--db | --data FILE] [--json] COMMAND
                  brief --order ID
                  readiness --stage ID
+                 submit --db --stage ID
                  overdue [--order ID] [--as-of YYYY-MM-DD]
                  summary --order ID [--as-of YYYY-MM-DD]
                  demo [--order ID] [--as-of YYYY-MM-DD]
-               Без команды запускается demo для O1. Без --data используется data/sample_data.json.
+               Без команды запускается demo для O1. Без --db и --data используется data/sample_data.json.
                """
                 .stripTrailing();
     }
@@ -101,6 +111,7 @@ public final class CommandLine {
             String stage,
             String asOf,
             Path data,
+            boolean database,
             boolean json,
             boolean help) {
         public LocalDate date() {
