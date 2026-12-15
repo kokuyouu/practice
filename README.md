@@ -40,3 +40,6 @@ Java-программа читает данные кампании из PostgreS
 
 - [Создание схемы](db/schema.sql), [демонстрационные данные](db/seed.sql), [контрольные запросы](db/queries.sql).
 - [Настройка JDBC, сборка и проверка результата](src/java/README.md).
+- [Физическая модель данных](models/er_physical.png) и [исходник для draw.io](models/er_physical.drawio).
+- [Протокол 16 проверок с PostgreSQL](tests/test_cases.md).
+- [Полный отчёт КТ1-КТ4](docs/report_KT4.docx).
